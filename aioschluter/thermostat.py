@@ -1,4 +1,4 @@
-""" A single instance of a Schluter Thermostat """
+"""A single instance of a Schluter Thermostat"""
 
 
 class Thermostat:

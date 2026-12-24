@@ -1,4 +1,5 @@
 """Tests for aioschluter package."""
+
 import json
 import re
 from datetime import date, datetime, timezone
@@ -174,9 +175,7 @@ async def test_get_energy_usage_for_explicit_date():
     sessionid = "test-session"
     serialnumber = "123456"
     response_data = {
-        "EnergyUsage": [
-            {"Date": "15/02/2025", "Usage": [{"EnergyKWattHour": 0.25}]}
-        ]
+        "EnergyUsage": [{"Date": "15/02/2025", "Usage": [{"EnergyKWattHour": 0.25}]}]
     }
 
     async with ClientSession() as websession:
@@ -200,9 +199,12 @@ async def test_get_energy_usage_for_explicit_date():
                 callback=callback,
             )
 
-            assert await schluter.async_get_energy_usage(
-                sessionid, serialnumber, date(2025, 2, 15), history_days=6
-            ) == response_data["EnergyUsage"]
+            assert (
+                await schluter.async_get_energy_usage(
+                    sessionid, serialnumber, date(2025, 2, 15), history_days=6
+                )
+                == response_data["EnergyUsage"]
+            )
 
 
 @pytest.mark.asyncio

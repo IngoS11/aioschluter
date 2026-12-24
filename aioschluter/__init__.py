@@ -155,8 +155,7 @@ class SchluterApi:
             or not 0 <= history_days <= MAX_ENERGY_HISTORY_DAYS
         ):
             raise ValueError(
-                "history_days must be between 0 and "
-                f"{MAX_ENERGY_HISTORY_DAYS}"
+                "history_days must be between 0 and " f"{MAX_ENERGY_HISTORY_DAYS}"
             )
 
         self._sessionid = sessionid
