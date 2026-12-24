@@ -2,7 +2,7 @@
 
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from aiohttp import ClientSession
@@ -10,10 +10,12 @@ from aiohttp import ClientSession
 from .const import (
     API_APPLICATION_ID,
     API_AUTH_URL,
+    API_GET_ENERGY_USAGE_URL,
     API_GET_THERMOSTATS_URL,
     API_SET_THERMOSTAT_URL,
     HTTP_OK,
     HTTP_UNAUTHORIZED,
+    MAX_ENERGY_HISTORY_DAYS,
     REGULATION_MODE_MANUAL,
     REGULATION_MODES,
 )
@@ -130,6 +132,68 @@ class SchluterApi:
             )
             data = await resp.json()
         return self._extract_thermostats_from_data(data)
+
+    async def async_get_energy_usage(
+        self,
+        sessionid: Optional[str],
+        serialnumber: str,
+        day: date,
+        history_days: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Get energy usage for a caller-selected thermostat date.
+
+        ``history_days`` adds that many preceding days to the response, up to
+        29 days. The API records are returned as supplied so their date and
+        hourly fields remain available to callers.
+        """
+        sessionid = self._validate_sessionid(sessionid)
+        if isinstance(day, datetime) or not isinstance(day, date):
+            raise ValueError("day must be a datetime.date")
+        if (
+            isinstance(history_days, bool)
+            or not isinstance(history_days, int)
+            or not 0 <= history_days <= MAX_ENERGY_HISTORY_DAYS
+        ):
+            raise ValueError(
+                "history_days must be between 0 and "
+                f"{MAX_ENERGY_HISTORY_DAYS}"
+            )
+
+        self._sessionid = sessionid
+        params = {
+            "sessionId": sessionid,
+            "serialnumber": serialnumber,
+            "view": "day",
+            "date": day.strftime("%d/%m/%Y"),
+            "history": str(history_days),
+            "calc": "false",
+            "weekstart": "monday",
+        }
+        async with self._session.get(
+            API_GET_ENERGY_USAGE_URL,
+            params=params,
+        ) as resp:
+            if resp.status == HTTP_UNAUTHORIZED:
+                raise InvalidSessionIdError(
+                    "An invalid or expired sessionid was supplied"
+                )
+            if resp.status != HTTP_OK:
+                raise ApiError(f"Invalid Response: {resp.status}")
+
+            _LOGGER.debug(
+                "Energy usage retrieved from %s, status: %s",
+                API_GET_ENERGY_USAGE_URL,
+                resp.status,
+            )
+            data = await resp.json()
+
+        if not isinstance(data, dict) or not isinstance(data.get("EnergyUsage"), list):
+            raise ApiError("Invalid energy usage response from Schluter API")
+
+        energy_usage = data["EnergyUsage"]
+        if not all(isinstance(record, dict) for record in energy_usage):
+            raise ApiError("Invalid energy usage records from Schluter API")
+        return energy_usage
 
     async def async_set_temperature(
         self, sessionid: Optional[str], serialnumber: str, temperature: float

@@ -64,3 +64,16 @@ Regulation mode constants are available from `aioschluter.const`:
 - `REGULATION_MODE_SCHEDULE` (`1`)
 - `REGULATION_MODE_TEMPORARY_MANUAL` (`2`)
 - `REGULATION_MODE_MANUAL` (`3`, permanent Manual)
+
+Energy usage can be requested separately for a thermostat and a caller-selected
+calendar date. `history_days` adds preceding days to the response, up to 29;
+the default (`0`) requests only the selected day. This keeps the date choice
+explicit and does not add requests to normal thermostat polling.
+
+```python
+from datetime import date
+
+energy_usage = await schluter.async_get_energy_usage(
+    sessionid, "123456", date(2025, 2, 15), history_days=6
+)
+```

@@ -1,6 +1,7 @@
 """Tests for aioschluter package."""
 import json
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 
 import pytest
 from aiohttp import ClientSession
@@ -8,7 +9,9 @@ from aioresponses import CallbackResult, aioresponses
 
 from aioschluter import InvalidSessionIdError, InvalidUserPasswordError, SchluterApi
 from aioschluter.const import (
+    API_GET_ENERGY_USAGE_URL,
     API_SET_THERMOSTAT_URL,
+    MAX_ENERGY_HISTORY_DAYS,
     REGULATION_MODE_MANUAL,
     REGULATION_MODE_SCHEDULE,
     REGULATION_MODE_TEMPORARY_MANUAL,
@@ -163,6 +166,68 @@ async def test_get_current_thermostats_with_wrong_sessionid():
             assert True, f"Raised InvalidSessionIdError exception {ex}"
 
     await websession.close()
+
+
+@pytest.mark.asyncio
+async def test_get_energy_usage_for_explicit_date():
+    """Test energy usage request parameters and preserve returned records."""
+    sessionid = "test-session"
+    serialnumber = "123456"
+    response_data = {
+        "EnergyUsage": [
+            {"Date": "15/02/2025", "Usage": [{"EnergyKWattHour": 0.25}]}
+        ]
+    }
+
+    async with ClientSession() as websession:
+        schluter = SchluterApi(websession)
+        with aioresponses() as session_mock:
+
+            def callback(url, **kwargs):
+                assert url.query == {
+                    "sessionId": sessionid,
+                    "serialnumber": serialnumber,
+                    "view": "day",
+                    "date": "15/02/2025",
+                    "history": "6",
+                    "calc": "false",
+                    "weekstart": "monday",
+                }
+                return CallbackResult(payload=response_data)
+
+            session_mock.get(
+                re.compile(f"^{re.escape(API_GET_ENERGY_USAGE_URL)}"),
+                callback=callback,
+            )
+
+            assert await schluter.async_get_energy_usage(
+                sessionid, serialnumber, date(2025, 2, 15), history_days=6
+            ) == response_data["EnergyUsage"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("history_days", [-1, MAX_ENERGY_HISTORY_DAYS + 1, True])
+async def test_get_energy_usage_rejects_invalid_history(history_days):
+    """Test invalid energy history limits are rejected before making a request."""
+    async with ClientSession() as websession:
+        schluter = SchluterApi(websession)
+
+        with pytest.raises(ValueError, match="history_days"):
+            await schluter.async_get_energy_usage(
+                "test-session", "123456", date(2025, 2, 15), history_days
+            )
+
+
+@pytest.mark.asyncio
+async def test_get_energy_usage_rejects_datetime():
+    """Test energy usage requires a date without a time or timezone assumption."""
+    async with ClientSession() as websession:
+        schluter = SchluterApi(websession)
+
+        with pytest.raises(ValueError, match="day must be"):
+            await schluter.async_get_energy_usage(
+                "test-session", "123456", datetime(2025, 2, 15)
+            )
 
 
 @pytest.mark.asyncio
