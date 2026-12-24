@@ -182,7 +182,7 @@ async def test_get_energy_usage_for_explicit_date():
         schluter = SchluterApi(websession)
         with aioresponses() as session_mock:
 
-            def callback(url, **kwargs):
+            def callback(url, **_kwargs):
                 assert url.query == {
                     "sessionId": sessionid,
                     "serialnumber": serialnumber,
