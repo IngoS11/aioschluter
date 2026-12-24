@@ -12,16 +12,12 @@ on:
 jobs:
   code_quality:
     runs-on: ubuntu-latest
-    strategy:
-      max-parallel: 2
-      matrix:
-        python-version: ["3.9", "3.10"]
     steps:
       - uses: actions/checkout@v3
-      - name: Set up Python ${{ matrix.python-version }}
+      - name: Set up Python 3.10 for legacy lint tools
         uses: actions/setup-python@v3
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.10"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -41,9 +37,24 @@ jobs:
       - name: Test with mypy
         run: |
           mypy --ignore-missing-imports --follow-imports=silent --warn-unused-ignores aioschluter
-      - name: Test with pytest
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 3
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v3
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test dependencies
         run: |
-          python setup.py test
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "aiohttp<3.14" aioresponses==0.7.9 pytest pytest-asyncio
+      - name: Test with pytest
+        run: python -m pytest
   bandit:
     runs-on: "ubuntu-latest"
     steps:

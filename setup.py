@@ -7,12 +7,9 @@ with open("README.md", encoding="utf-8") as file:
 with open("requirements.txt", encoding="utf-8") as file:
     install_requires = list(val.strip() for val in file.readlines())
 
-with open("requirements_test.txt", encoding="utf-8") as file:
-    tests_require = list(val.strip() for val in file.readlines())
-
 setup(
     name="aioschluter",
-    version="0.1.9",
+    version="0.2.0",
     author="Ingo Sauerzapf ",
     description="Async Python wrapper for the Schluter-DITRA-E-WIFI thermostats API.",
     long_description=long_description,
@@ -21,8 +18,8 @@ setup(
     url="https://github.com/IngoS11/aioschluter",
     license="MIT License",
     packages=find_packages(exclude=["tests"]),
-    package_data={"nettigo_air_monitor": ["py.typed"]},
-    python_requires=">=3.9",
+    package_data={"aioschluter": ["py.typed"]},
+    python_requires=">=3.12",
     install_requires=install_requires,
     classifiers=[
         "Development Status :: 3 - Alpha",
@@ -30,11 +27,10 @@ setup(
         "Operating System :: OS Independent",
         "Programming Language :: Python",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
         "Programming Language :: Python :: 3 :: Only",
         "Typing :: Typed",
     ],
-    setup_requires=("pytest-runner"),
-    tests_require=tests_require,
 )

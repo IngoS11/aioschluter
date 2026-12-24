@@ -1,6 +1,6 @@
 # Schluter API Python wrapper
 
-An async Python wrapper for the [Schluter-DITRA-E-WIFI](https://www.schluter.com/schluter-us/en_US/ditra-heat-wifi) Wi-Fi Themostat
+An async Python wrapper for the [Schluter DITRA-HEAT-E-WiFi](https://www.schluter.com/schluter-us/en_US/ditra-heat-wifi) thermostat.
 
 ## User
 
@@ -8,17 +8,17 @@ Create a user for your thermostats at [https://ditra-heat-e-wifi.schluter.com/](
 
 ## Install
 
-Install the most recent version of the library from [Python Package Index](https://pypi.org/project/aioschluter/)
+Python 3.12 or newer is required. Install the most recent version of the
+library from [Python Package Index](https://pypi.org/project/aioschluter/):
 
 ```
 pip install aioschluter
 ```
 
-## Basic Example
+## Basic example
 
 ```python
 import asyncio
-import logging
 
 from aiohttp import ClientError, ClientSession
 
@@ -29,15 +29,11 @@ from aioschluter import (
     SchluterApi,
 )
 
-## specify the username and password that you have on the Schluter DITRA-HEATER-E-WIFI
-## site at https://ditra-heat-e-wifi.schluter.com/
+# Use the username and password for the Schluter thermostat website.
 SCHLUTER_USERNAME = "XXXX"
 SCHLUTER_PASSWORD = "XXXX"
 
-logging.basicConfig(level=logging.DEBUG)
-
-
-async def main():
+async def main() -> None:
     async with ClientSession() as websession:
         try:
             schluter = SchluterApi(websession)
@@ -58,7 +54,26 @@ async def main():
                 print(thermostat)
 
 
-loop = asyncio.get_event_loop()
-loop.run_until_complete(main())
-loop.close()
+asyncio.run(main())
+```
+
+`async_set_temperature` sets the target and switches the thermostat to
+permanent Manual mode. Temperatures must use half-degree increments.
+Regulation mode constants are available from `aioschluter.const`:
+
+- `REGULATION_MODE_SCHEDULE` (`1`)
+- `REGULATION_MODE_TEMPORARY_MANUAL` (`2`)
+- `REGULATION_MODE_MANUAL` (`3`, permanent Manual)
+
+Energy usage can be requested separately for a thermostat and a caller-selected
+calendar date. `history_days` adds preceding days to the response, up to 29;
+the default (`0`) requests only the selected day. This keeps the date choice
+explicit and does not add requests to normal thermostat polling.
+
+```python
+from datetime import date
+
+energy_usage = await schluter.async_get_energy_usage(
+    sessionid, "123456", date(2025, 2, 15), history_days=6
+)
 ```
