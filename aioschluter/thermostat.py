@@ -22,7 +22,7 @@ class Thermostat:
         self._manual_temp = data["ManualTemperature"]
         self._is_online = data["Online"]
         self._is_heating = data["Heating"]
-        self._is_early_start_of_heating = ["EarlyStartOfHeating"]
+        self._is_early_start_of_heating = data["EarlyStartOfHeating"]
         self._max_temp = data["MaxTemp"]
         self._min_temp = data["MinTemp"]
         self._error_code = data["ErrorCode"]
@@ -91,6 +91,11 @@ class Thermostat:
     def is_heating(self):
         """Is Thermostat Heating."""
         return self._is_heating
+
+    @property
+    def is_early_start_of_heating(self):
+        """Is early start of heating enabled."""
+        return self._is_early_start_of_heating
 
     @property
     def max_temp(self):

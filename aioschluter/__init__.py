@@ -1,7 +1,8 @@
 """Async Python wrapper to get data from schluter ditra heat thermostats."""
 
 import logging
-from datetime import datetime
+import math
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from aiohttp import ClientSession
@@ -13,6 +14,8 @@ from .const import (
     API_SET_THERMOSTAT_URL,
     HTTP_OK,
     HTTP_UNAUTHORIZED,
+    REGULATION_MODE_MANUAL,
+    REGULATION_MODES,
 )
 from .thermostat import Thermostat
 
@@ -57,19 +60,17 @@ class SchluterApi:
         return self._sessionid_timestamp
 
     @staticmethod
-    def _extract_thermostats_from_data(data: dict[str, Any]) -> dict[str, Any]:
-        thermostats = {}
+    def _extract_thermostats_from_data(
+        data: dict[str, Any],
+    ) -> dict[str, Thermostat]:
+        thermostats: dict[str, Thermostat] = {}
         for group in data["Groups"]:
             for tdata in group["Thermostats"]:
                 thermostats[tdata["SerialNumber"]] = Thermostat(tdata)
         return thermostats
 
-    async def async_get_sessionid(self, username, password) -> Optional[str]:
+    async def async_get_sessionid(self, username: str, password: str) -> str:
         """Validate the username and password for the Schluter API."""
-
-        self._username = username
-        self._password = password
-
         async with self._session.post(
             API_AUTH_URL,
             json={
@@ -86,25 +87,31 @@ class SchluterApi:
             _LOGGER.debug(
                 "Data retrieved from %s, status: %s", API_AUTH_URL, resp.status
             )
-            self._sessionid_timestamp = datetime.now()
             data = await resp.json()
 
         if data["SessionId"] == "":
-            if data["ErrorCode"] == 1 or data["ErrorCode"] == 2:
+            if data.get("ErrorCode") in (1, 2):
                 raise InvalidUserPasswordError("Invalid username or password")
             _LOGGER.error(
-                "Unkonwn ErrorCode was returned by Schluter API: %i",
-                data["ErrorCode"],
+                "Unknown error code was returned by Schluter API: %s",
+                data.get("ErrorCode"),
             )
             raise ApiError("Unknown ErrorCode was returned by Schluter Api")
 
+        if not isinstance(data["SessionId"], str):
+            raise ApiError("Invalid session ID was returned by Schluter API")
+
+        self._username = username
+        self._password = password
         self._sessionid = data["SessionId"]
+        self._sessionid_timestamp = datetime.now(timezone.utc)
         return self._sessionid
 
-    async def async_get_current_thermostats(self, sessionid) -> dict[str, Any]:
+    async def async_get_current_thermostats(
+        self, sessionid: Optional[str]
+    ) -> dict[str, Thermostat]:
         """Get the current settings for all thermostats."""
-        if len(sessionid) == 0:
-            raise InvalidSessionIdError("Invalid Session Id")
+        sessionid = self._validate_sessionid(sessionid)
 
         self._sessionid = sessionid
         params = {"sessionId": sessionid}
@@ -124,13 +131,22 @@ class SchluterApi:
             data = await resp.json()
         return self._extract_thermostats_from_data(data)
 
-    async def async_set_temperature(self, sessionid, serialnumber, temperature) -> bool:
-        """Set the temperature for a thermostat."""
-        if len(sessionid) == 0:
-            raise InvalidSessionIdError("Invalid Session Id")
+    async def async_set_temperature(
+        self, sessionid: Optional[str], serialnumber: str, temperature: float
+    ) -> bool:
+        """Set the temperature and switch the thermostat to permanent Manual."""
+        sessionid = self._validate_sessionid(sessionid)
+        if (
+            isinstance(temperature, bool)
+            or not isinstance(temperature, (int, float))
+            or not math.isfinite(temperature)
+        ):
+            raise ValueError("Temperature must be a finite number")
+        if not math.isclose(temperature * 2, round(temperature * 2)):
+            raise ValueError("Temperature must use half-degree increments")
 
         self._sessionid = sessionid
-        adjusted_temp = int(temperature * 100)
+        adjusted_temp = round(temperature * 100)
         params = {"sessionId": sessionid, "serialnumber": serialnumber}
 
         async with self._session.post(
@@ -138,7 +154,7 @@ class SchluterApi:
             params=params,
             json={
                 "ManualTemperature": adjusted_temp,
-                "RegulationMode": 3,
+                "RegulationMode": REGULATION_MODE_MANUAL,
                 "VacationEnabled": False,
             },
         ) as resp:
@@ -157,8 +173,18 @@ class SchluterApi:
             data = await resp.json()
         return data["Success"]
 
-    async def async_set_regulation_mode(self, sessionid, serialnumber, mode) -> bool:
-        """set the regulation mode to SCHEDULE, MANUAL or AWAY"""
+    async def async_set_regulation_mode(
+        self, sessionid: Optional[str], serialnumber: str, mode: int
+    ) -> bool:
+        """Set the thermostat to Schedule, temporary Manual, or permanent Manual."""
+        sessionid = self._validate_sessionid(sessionid)
+        if (
+            isinstance(mode, bool)
+            or not isinstance(mode, int)
+            or mode not in REGULATION_MODES
+        ):
+            raise ValueError(f"Unsupported regulation mode: {mode}")
+
         self._sessionid = sessionid
         params = {"sessionId": sessionid, "serialnumber": serialnumber}
 
@@ -181,6 +207,13 @@ class SchluterApi:
             )
             data = await resp.json()
         return data["Success"]
+
+    @staticmethod
+    def _validate_sessionid(sessionid: Optional[str]) -> str:
+        """Return a non-empty session ID or raise the library error."""
+        if not isinstance(sessionid, str) or not sessionid.strip():
+            raise InvalidSessionIdError("A non-empty session ID is required")
+        return sessionid
 
 
 class ApiError(Exception):
